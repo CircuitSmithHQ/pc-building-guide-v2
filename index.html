@@ -3,7 +3,10 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-    <title>3D Interactive PC Builder</title>
+    <title>PC Builder 3D | Interactive PC Building Guide</title>
+    <meta name="claude:search" content="A 3D PC building simulator where you install a power supply, motherboard, CPU, RAM, SSD, cooler and graphics card into a case on a desk, one step at a time. Each part has a short explanation and install tips, plus a Quick Questions panel for beginners. Dark studio scene with a glowing next part and a power-on finish.">
+    <meta name="description" content="Build a gaming PC step by step in 3D and learn what every part does. Works on phones and computers.">
+    <meta name="theme-color" content="#0d0d12">
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -62,6 +65,20 @@
             70% { box-shadow: 0 0 0 10px rgba(59, 130, 246, 0); }
             100% { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0); }
         }
+        #canvas-container canvas { touch-action: none; display: block; }
+        #ui-layer {
+            padding-top: max(1rem, env(safe-area-inset-top));
+            padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+        }
+        .icon-btn {
+            display: inline-flex; align-items: center; justify-content: center;
+            width: 2.5rem; height: 2.5rem; border-radius: 0.6rem;
+            background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12);
+            color: #e5e7eb; transition: background 0.2s;
+        }
+        .icon-btn:hover { background: rgba(255,255,255,0.18); }
+        .faq-q[aria-expanded="true"] .faq-arrow { transform: rotate(90deg); }
+        .faq-arrow { transition: transform 0.2s; }
         .typing-dot {
             animation: typing 1.4s infinite ease-in-out both;
         }
@@ -77,41 +94,62 @@
 
     <div id="canvas-container"></div>
 
-    <div id="ui-layer" class="p-4 md:p-6">
+    <div id="ui-layer" class="px-3 md:px-6">
         <!-- Top Bar -->
-        <div class="flex justify-between items-start">
-            <div class="glass-panel rounded-xl p-4 max-w-xs pointer-events-auto">
-                <h1 class="text-2xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-400 to-purple-500">PC Builder 3D</h1>
-                <p class="text-xs text-gray-400 mt-1">Drag to rotate • Scroll to zoom</p>
+        <div class="flex flex-col sm:flex-row justify-between items-stretch sm:items-start gap-2 sm:gap-4">
+            <div class="glass-panel rounded-xl px-4 py-3 sm:max-w-xs pointer-events-auto flex items-center justify-between gap-4">
+                <div>
+                    <h1 class="text-xl md:text-2xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-400 to-purple-500">PC Builder 3D</h1>
+                    <p id="controls-hint" class="text-xs text-gray-400 mt-0.5">Drag to rotate • Scroll to zoom</p>
+                </div>
+                <div class="flex gap-2 flex-shrink-0">
+                    <button id="reset-view-btn" class="icon-btn" title="Reset view" aria-label="Reset view">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+                    </button>
+                    <button id="help-btn" class="icon-btn" title="Quick questions" aria-label="Quick questions">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                    </button>
+                </div>
             </div>
-            
-            <div class="glass-panel rounded-xl p-4 max-w-sm w-full pointer-events-auto border-t-4 border-blue-500">
-                <h2 class="text-sm text-blue-400 font-bold uppercase tracking-wider mb-1">Current Objective</h2>
+
+            <div class="glass-panel rounded-xl px-4 py-3 sm:max-w-sm w-full pointer-events-auto border-t-4 border-blue-500">
+                <div class="flex justify-between items-baseline mb-1">
+                    <h2 class="text-xs md:text-sm text-blue-400 font-bold uppercase tracking-wider">Current Objective</h2>
+                    <span id="step-count" class="text-xs text-gray-400"></span>
+                </div>
                 <p id="objective-text" class="text-sm font-medium">Loading simulation...</p>
-                
+
                 <!-- Progress Bar -->
-                <div class="w-full bg-gray-700 rounded-full h-1.5 mt-3">
-                    <div id="progress-bar" class="bg-blue-500 h-1.5 rounded-full" style="width: 0%"></div>
+                <div class="w-full bg-gray-700 rounded-full h-1.5 mt-2">
+                    <div id="progress-bar" class="bg-blue-500 h-1.5 rounded-full transition-all duration-500" style="width: 0%"></div>
                 </div>
             </div>
         </div>
 
         <!-- Bottom Bar (Component Info) -->
-        <div class="flex justify-center pb-4 md:pb-8">
-            <div id="info-panel" class="glass-panel rounded-2xl p-5 max-w-2xl w-full mx-4 pointer-events-auto transform translate-y-32 opacity-0 transition-all duration-500 flex flex-col md:flex-row gap-6 items-center">
-                <div class="flex-1">
-                    <h2 id="info-title" class="text-xl font-bold text-white mb-2">Component Name</h2>
-                    <p id="info-desc" class="text-sm text-gray-300 leading-relaxed transition-opacity duration-300">Select a component to learn about its function in a modern gaming computer.</p>
+        <div class="flex justify-center pb-2 md:pb-8">
+            <div id="info-panel" class="glass-panel rounded-2xl p-4 md:p-5 max-w-2xl w-full pointer-events-none transform translate-y-32 opacity-0 transition-all duration-500 flex flex-col md:flex-row gap-3 md:gap-6 md:items-center">
+                <div class="flex-1 min-w-0">
+                    <div class="flex justify-between items-start gap-3">
+                        <h2 id="info-title" class="text-lg md:text-xl font-bold text-white mb-1 md:mb-2">Component Name</h2>
+                        <button id="close-info-btn" class="text-gray-400 hover:text-white p-1 -mt-1 -mr-1" aria-label="Close">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                        </button>
+                    </div>
+                    <div id="info-scroll" class="max-h-[28vh] md:max-h-60 overflow-y-auto pr-1">
+                        <p id="info-desc" class="text-sm text-gray-300 leading-relaxed">Select a component to learn about its function in a modern gaming computer.</p>
+                        <p id="info-more" class="text-sm text-purple-200 leading-relaxed mt-2 hidden"></p>
+                    </div>
                 </div>
-                <div class="flex-shrink-0 w-full md:w-auto flex flex-col md:flex-row gap-2">
-                    <button id="install-btn" class="w-full md:w-auto px-6 py-3 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed hidden">
+                <div class="flex-shrink-0 w-full md:w-auto flex flex-row md:flex-col gap-2">
+                    <button id="install-btn" class="flex-1 md:flex-none px-5 py-3 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed hidden">
                         Install Component
                     </button>
-                    <button id="ai-learn-btn" class="w-full md:w-auto px-4 py-3 bg-purple-600 hover:bg-purple-500 text-white font-bold rounded-lg transition-colors hidden flex-row items-center gap-2 justify-center">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
-                        AI Deep Dive
+                    <button id="learn-btn" class="flex-1 md:flex-none px-4 py-3 bg-purple-600 hover:bg-purple-500 text-white font-bold rounded-lg transition-colors hidden items-center gap-2 justify-center">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"></path></svg>
+                        <span id="learn-label">Learn More</span>
                     </button>
-                    <button id="boot-btn" class="w-full md:w-auto px-6 py-3 bg-green-600 hover:bg-green-500 text-white font-bold rounded-lg transition-colors hidden pulse-btn">
+                    <button id="boot-btn" class="flex-1 md:flex-none px-6 py-3 bg-green-600 hover:bg-green-500 text-white font-bold rounded-lg transition-colors hidden pulse-btn">
                         Power On PC
                     </button>
                 </div>
@@ -119,76 +157,74 @@
         </div>
         
         <!-- Victory Overlay -->
-        <div id="victory-screen" class="absolute inset-0 bg-black/80 flex items-center justify-center opacity-0 pointer-events-none transition-opacity duration-1000 z-50">
-            <div class="text-center glass-panel p-10 rounded-2xl border border-green-500/30 flex flex-col items-center">
-                <h2 class="text-5xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-green-400 to-blue-500 mb-2">SYSTEM ONLINE</h2>
-                
-                <!-- AI Generated System Name -->
-                <div class="mb-8 min-h-[80px] flex flex-col justify-center items-center">
-                    <h3 id="ai-system-name" class="text-3xl font-extrabold text-white mb-2 tracking-wide">
-                        <span class="inline-block w-3 h-3 rounded-full bg-blue-500 typing-dot"></span>
-                        <span class="inline-block w-3 h-3 rounded-full bg-purple-500 typing-dot"></span>
-                        <span class="inline-block w-3 h-3 rounded-full bg-green-500 typing-dot"></span>
-                    </h3>
-                    <p id="ai-system-tagline" class="text-md text-purple-300 italic font-semibold"></p>
+        <div id="victory-screen" class="absolute inset-0 bg-black/80 flex items-center justify-center opacity-0 pointer-events-none invisible transition-opacity duration-1000 z-50">
+            <div class="text-center glass-panel p-6 md:p-10 mx-4 rounded-2xl border border-green-500/30 flex flex-col items-center">
+                <h2 class="text-4xl md:text-5xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-green-400 to-blue-500 mb-2">SYSTEM ONLINE</h2>
+
+                <!-- System Name -->
+                <div class="mb-6 md:mb-8 min-h-[80px] flex flex-col justify-center items-center">
+                    <h3 id="system-name" class="text-2xl md:text-3xl font-extrabold text-white mb-2 tracking-wide"></h3>
+                    <p id="system-tagline" class="text-md text-purple-300 italic font-semibold"></p>
                 </div>
 
-                <p class="text-lg text-gray-300 max-w-md mx-auto mb-8">You have successfully built a gaming PC and learned what every component does. Great job!</p>
-                <button onclick="location.reload()" class="pointer-events-auto px-8 py-3 bg-white text-black font-bold rounded-full hover:bg-gray-200 transition-colors">
+                <p class="text-base md:text-lg text-gray-300 max-w-md mx-auto mb-8">You have successfully built a gaming PC and learned what every component does. Great job!</p>
+                <button onclick="location.reload()" class="px-8 py-3 bg-white text-black font-bold rounded-full hover:bg-gray-200 transition-colors">
                     Build Another
                 </button>
             </div>
         </div>
 
-        <!-- AI Chat Widget -->
-        <div class="absolute bottom-4 right-4 md:bottom-8 md:right-8 flex flex-col items-end pointer-events-auto z-40">
-            <!-- Chat Window -->
-            <div id="chat-window" class="glass-panel rounded-2xl w-80 md:w-96 h-96 mb-4 flex-col hidden overflow-hidden transition-all duration-300 transform origin-bottom-right scale-95 opacity-0 shadow-2xl border border-blue-500/20">
-                <!-- Header -->
-                <div class="bg-blue-600/80 p-3 flex justify-between items-center border-b border-white/10 backdrop-blur-md">
-                    <h3 class="font-bold text-white flex items-center gap-2">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
-                        AI Build Assistant
-                    </h3>
-                    <button id="close-chat-btn" class="text-white hover:text-gray-300 transition-colors">
+        <!-- Quick Questions Panel -->
+        <div id="faq-overlay" class="absolute inset-0 bg-black/60 hidden items-center justify-center pointer-events-auto z-40 p-4">
+            <div class="glass-panel rounded-2xl w-full max-w-lg max-h-[85vh] flex flex-col overflow-hidden border border-blue-500/20">
+                <div class="bg-blue-600/80 px-4 py-3 flex justify-between items-center border-b border-white/10">
+                    <h3 class="font-bold text-white">Quick Questions</h3>
+                    <button id="close-faq-btn" class="text-white hover:text-gray-300 p-1" aria-label="Close">
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
                     </button>
                 </div>
-                <!-- Messages -->
-                <div id="chat-messages" class="flex-1 p-4 overflow-y-auto flex flex-col gap-3 text-sm scroll-smooth">
-                    <div class="bg-gray-800/80 p-3 rounded-lg rounded-tl-none self-start max-w-[85%] text-gray-200 leading-relaxed shadow-md">
-                        Hello! I'm your AI Build Assistant powered by Gemini. Ask me anything about PC parts, how they work together, or general building advice!
-                    </div>
-                </div>
-                <!-- Input -->
-                <div class="p-3 border-t border-white/10 bg-black/40 backdrop-blur-md">
-                    <form id="chat-form" class="flex gap-2">
-                        <input type="text" id="chat-input" class="flex-1 bg-gray-900/80 border border-gray-700 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-blue-500 transition-colors" placeholder="Ask a question..." autocomplete="off">
-                        <button type="submit" class="bg-blue-600 hover:bg-blue-500 p-2 rounded-lg text-white transition-colors disabled:opacity-50">
-                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"></path></svg>
-                        </button>
-                    </form>
-                </div>
+                <div id="faq-list" class="overflow-y-auto p-3 flex flex-col gap-2 text-sm"></div>
             </div>
-            
-            <!-- Chat Toggle Button -->
-            <button id="chat-toggle-btn" class="bg-blue-600 hover:bg-blue-500 text-white rounded-full p-4 shadow-lg shadow-blue-500/30 transition-transform hover:scale-110 flex items-center justify-center group">
-                <svg class="w-7 h-7 transform group-hover:scale-110 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"></path></svg>
-            </button>
         </div>
     </div>
 
     <script>
         const partsInfo = {
-            'PSU': { name: 'Power Supply Unit (PSU)', desc: 'The heart of the PC. It converts power from your wall outlet into usable power for all the other components. A good PSU ensures system stability.' },
-            'Motherboard': { name: 'Motherboard', desc: 'The central nervous system. It acts as a massive hub that connects every single component together, allowing them to communicate and transfer data.' },
-            'CPU': { name: 'Central Processing Unit', desc: 'The brain of the computer. It handles all instructions, calculations, and data processing. Crucial for physics and logic in games.' },
-            'RAM': { name: 'RAM (Memory)', desc: 'Random Access Memory is super-fast, short-term storage. The CPU uses it to hold active data for games and apps. More RAM means better multitasking.' },
-            'Storage': { name: 'NVMe SSD', desc: 'Long-term storage. An M.2 NVMe SSD is incredibly fast, drastically reducing load times for your operating system and favorite games.' },
-            'Cooler': { name: 'CPU Cooler', desc: 'The CPU generates immense heat. The cooler transfers this heat away using a heatsink and fan, preventing the brain from melting down.' },
-            'GPU': { name: 'Graphics Card (GPU)', desc: 'The powerhouse of a gaming PC. It is dedicated solely to rendering complex 3D graphics, textures, and lighting for your games.' },
-            'Case': { name: 'PC Chassis', desc: 'Holds everything together, provides structural integrity, and dictates the airflow to keep all components cool.' }
+            'PSU': { name: 'Power Supply Unit (PSU)', desc: 'The heart of the PC. It converts power from your wall outlet into usable power for all the other components. A good PSU ensures system stability.',
+                more: 'Look for an 80 PLUS rating (Bronze, Gold and so on), which shows how efficiently it turns wall power into PC power, and pick a wattage with some headroom above what your parts draw. Never open a PSU: parts inside can hold a dangerous charge even after it is unplugged.' },
+            'Motherboard': { name: 'Motherboard', desc: 'The central nervous system. It acts as a massive hub that connects every single component together, allowing them to communicate and transfer data.',
+                more: 'The motherboard\'s socket and chipset decide which CPUs and which type of RAM (DDR4 or DDR5) it supports. Before mounting it, fit the I/O shield if the board does not have one built in, and check that the case standoffs line up with the board\'s screw holes.' },
+            'CPU': { name: 'Central Processing Unit', desc: 'The brain of the computer. It handles all instructions, calculations, and data processing. Crucial for physics and logic in games.',
+                more: 'The CPU must match the motherboard socket (for example AM5 or LGA1700). Line up the small triangle on the CPU corner with the triangle on the socket and lower it straight down with no force. On most modern boards the pins are in the socket, so avoid touching them.' },
+            'RAM': { name: 'RAM (Memory)', desc: 'Random Access Memory is super-fast, short-term storage. The CPU uses it to hold active data for games and apps. More RAM means better multitasking.',
+                more: 'With two sticks, most boards want slots A2 and B2 (usually the 2nd and 4th from the CPU) for dual channel. Check the manual, then press each stick down until the clips click. After the build, turn on XMP or EXPO in the BIOS so the RAM runs at its rated speed.' },
+            'Storage': { name: 'NVMe SSD', desc: 'Long-term storage. An M.2 NVMe SSD is incredibly fast, drastically reducing load times for your operating system and favorite games.',
+                more: 'An M.2 NVMe drive plugs straight into the motherboard, so it needs no power or data cables. Remove the slot\'s heatsink if it has one, slide the drive in at a slight angle, press it flat and hold it with the small screw or latch.' },
+            'Cooler': { name: 'CPU Cooler', desc: 'The CPU generates immense heat. The cooler transfers this heat away using a heatsink and fan, preventing the brain from melting down.',
+                more: 'Many coolers come with thermal paste already applied. If yours does not, a pea-sized dot in the middle of the CPU is enough. Peel the plastic film off the cooler base before mounting it, and plug its fan into the CPU_FAN header on the motherboard.' },
+            'GPU': { name: 'Graphics Card (GPU)', desc: 'The powerhouse of a gaming PC. It is dedicated solely to rendering complex 3D graphics, textures, and lighting for your games.',
+                more: 'Remove the matching slot covers on the back of the case, push the card into the top PCIe x16 slot until it clicks, and screw it to the case. Connect the PCIe power cables from the PSU. Plug your monitor into the graphics card, not the motherboard.' },
+            'Case': { name: 'PC Chassis', desc: 'Holds everything together, provides structural integrity, and dictates the airflow to keep all components cool.',
+                more: 'Most cases pull cool air in at the front and push warm air out the back and top. Before buying parts, check the case\'s maximum graphics card length and CPU cooler height.' }
         };
+
+        const faqs = [
+            { q: 'How do I use this guide?', a: 'Tap or click the glowing part on the desk, then press Install. On a computer you can also drag the part into the case. Drag empty space to turn the camera, and pinch or scroll to zoom. Press the circular arrow button to reset the view if you get lost.' },
+            { q: 'What order should I install parts in a real build?', a: 'This guide installs one part at a time so you can learn each one. In a real build, many people install the CPU, RAM and M.2 drive (and often the cooler) on the motherboard while it is still outside the case, because there is more room to work. Then the motherboard goes in, followed by the power supply and graphics card.' },
+            { q: 'How do I know my parts are compatible?', a: 'Start with the CPU and motherboard: the socket has to match. Then check which RAM type the board supports (DDR4 or DDR5), that the graphics card fits inside the case, and that the power supply has enough wattage. Sites like PCPartPicker check most of this for you.' },
+            { q: 'Do I need thermal paste?', a: 'Yes, but many coolers already have it applied. If yours does not, put a pea-sized dot in the middle of the CPU and let the cooler spread it. Too much paste is messy but rarely harmful; none at all will make the CPU overheat.' },
+            { q: 'How do I avoid static damage?', a: 'Build on a hard floor rather than carpet, touch the bare metal of the case before handling parts, and hold boards by their edges. An anti-static wrist strap clipped to the case adds extra protection.' },
+            { q: 'My new PC will not turn on. What should I check?', a: 'Check the switch on the back of the power supply, the power cord, and the small front-panel power switch cable on the motherboard. Make sure the 24-pin motherboard cable and the 8-pin CPU power cable are fully seated. If it powers on but shows no picture, reseat the RAM and make sure the monitor is plugged into the graphics card.' }
+        ];
+
+        const systemNames = [
+            { name: 'PROJECT: OMEGA', tagline: 'The ultimate machine is ready.' },
+            { name: 'NIGHTFALL', tagline: 'Built in the dark. Ready for anything.' },
+            { name: 'QUANTUM FORGE', tagline: 'Every part in its place.' },
+            { name: 'NEON VANGUARD', tagline: 'First in, last to slow down.' },
+            { name: 'TITAN CORE', tagline: 'Heavy hitter, cool head.' },
+            { name: 'CIRCUIT PRIME', tagline: 'Hand built. Fully online.' }
+        ];
 
         const buildSteps = [
             { id: 'PSU', prompt: 'First, let\'s install the Power Supply (PSU) to deliver power.' },
@@ -205,59 +241,7 @@
         let selectedPart = null;
         let isAnimating = false;
         let isBooted = false;
-
-        // AI Chat Globals
-        let isChatOpen = false;
-        let chatHistory = [];
-        const systemPrompt = "You are an expert PC building assistant named 'TechBot'. Help users understand PC parts, compatibility, and building steps. Keep answers concise (1-3 paragraphs max), friendly, and easy to understand for beginners. Use analogies if helpful. Do not use complex markdown formatting that cannot be rendered properly in raw text, although simple line breaks are fine.";
-
-        async function fetchPartFact(partName) {
-            const apiKey = "";
-            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
-            const payload = {
-                contents: [{ parts: [{ text: `Provide a fascinating, brief 2-sentence deep dive about the ${partName} in a gaming PC, explaining its role using a fun analogy.` }] }],
-                systemInstruction: { parts: [{ text: "You are a helpful PC building expert. Provide short, engaging, and highly informative answers." }] }
-            };
-            try {
-                const response = await fetch(apiUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-                const result = await response.json();
-                return result.candidates[0].content.parts[0].text;
-            } catch (error) {
-                console.error("AI Fact Error:", error);
-                return "Even AI needs a moment! Could not fetch the deep dive at this time.";
-            }
-        }
-
-        async function generateSystemName() {
-            const apiKey = "";
-            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
-            const payload = {
-                contents: [{ parts: [{ text: "Generate a badass, edgy name for a brand new custom high-end gaming PC, and a short hype tagline. Return exactly a JSON object with 'name' and 'tagline' keys." }] }],
-                generationConfig: {
-                    responseMimeType: "application/json",
-                    responseSchema: {
-                        type: "OBJECT",
-                        properties: {
-                            "name": { "type": "STRING" },
-                            "tagline": { "type": "STRING" }
-                        },
-                        "required": ["name", "tagline"]
-                    }
-                }
-            };
-            try {
-                const response = await fetch(apiUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-                const result = await response.json();
-                const jsonText = result.candidates[0].content.parts[0].text;
-                const data = JSON.parse(jsonText);
-                document.getElementById('ai-system-name').innerText = data.name;
-                document.getElementById('ai-system-tagline').innerText = `"${data.tagline}"`;
-            } catch (e) {
-                console.error("AI Naming Error:", e);
-                document.getElementById('ai-system-name').innerText = "PROJECT: OMEGA";
-                document.getElementById('ai-system-tagline').innerText = '"The ultimate machine is ready."';
-            }
-        }
+        const isTouch = window.matchMedia('(pointer: coarse)').matches;
 
         // Three.js Globals
         let scene, camera, renderer, controls;
@@ -284,16 +268,42 @@
             'GPU': { pos: {x: -0.5, y: -0.5, z: -0.8}, rot: {x: 0, y: 0, z: 0} }
         };
 
-        // Starting positions on the desk (right side)
-        const startPositions = {
-            'Motherboard': { pos: {x: 5.0, y: -2.95, z: -2.5}, rot: {x: -Math.PI/2, y: 0, z: 0} },
-            'PSU': { pos: {x: 9.0, y: -2.4, z: -2.5}, rot: {x: 0, y: -Math.PI/4, z: 0} },
-            'GPU': { pos: {x: 9.0, y: -2.5, z: 1.5}, rot: {x: 0, y: -Math.PI/6, z: 0} },
-            'Cooler': { pos: {x: 6.0, y: -2.4, z: 2.5}, rot: {x: 0, y: Math.PI/4, z: 0} },
-            'CPU': { pos: {x: 3.0, y: -2.95, z: 2}, rot: {x: -Math.PI/2, y: 0, z: Math.PI/4} },
-            'RAM': { pos: {x: 3.0, y: -2.8, z: 3.5}, rot: {x: -Math.PI/2, y: 0, z: Math.PI/6} },
-            'Storage': { pos: {x: 4.5, y: -2.95, z: 4.5}, rot: {x: -Math.PI/2, y: 0, z: -Math.PI/8} }
+        // Two desk layouts: "wide" for computers and landscape screens,
+        // "narrow" for phones in portrait, where everything has to fit in a thin view.
+        const layouts = {
+            wide: {
+                fov: 45,
+                home: { pos: {x: 2.5, y: 3.5, z: 13}, target: {x: 3.5, y: -1.6, z: 0} },
+                install: { pos: {x: 2, y: 3, z: 8}, target: {x: 0, y: 0, z: 0} },
+                boot: { pos: {x: -5, y: 2, z: 7}, target: {x: -2, y: 0, z: -1} },
+                parts: {
+                    'Motherboard': { pos: {x: 5.0, y: -2.95, z: -2.5}, rot: {x: -Math.PI/2, y: 0, z: 0} },
+                    'PSU': { pos: {x: 9.0, y: -2.4, z: -2.5}, rot: {x: 0, y: -Math.PI/4, z: 0} },
+                    'GPU': { pos: {x: 9.0, y: -2.5, z: 1.5}, rot: {x: 0, y: -Math.PI/6, z: 0} },
+                    'Cooler': { pos: {x: 6.0, y: -2.4, z: 2.5}, rot: {x: 0, y: Math.PI/4, z: 0} },
+                    'CPU': { pos: {x: 3.0, y: -2.95, z: 2}, rot: {x: -Math.PI/2, y: 0, z: Math.PI/4} },
+                    'RAM': { pos: {x: 3.0, y: -2.8, z: 3.5}, rot: {x: -Math.PI/2, y: 0, z: Math.PI/6} },
+                    'Storage': { pos: {x: 4.5, y: -2.95, z: 4.5}, rot: {x: -Math.PI/2, y: 0, z: -Math.PI/8} }
+                }
+            },
+            narrow: {
+                fov: 60,
+                home: { pos: {x: 0.3, y: 7.6, z: 12.6}, target: {x: 0.6, y: -2.6, z: 1.6} },
+                install: { pos: {x: 1.5, y: 4, z: 11}, target: {x: 0, y: -0.5, z: 0} },
+                boot: { pos: {x: -3.5, y: 2, z: 9}, target: {x: -4.5, y: -0.5, z: -1.5} },
+                parts: {
+                    'Motherboard': { pos: {x: 0, y: -2.95, z: 4.0}, rot: {x: -Math.PI/2, y: 0, z: Math.PI/2} },
+                    'PSU': { pos: {x: 3.4, y: -2.4, z: -0.6}, rot: {x: 0, y: -Math.PI/8, z: 0} },
+                    'GPU': { pos: {x: 3.4, y: -2.5, z: 2.6}, rot: {x: 0, y: Math.PI/2, z: 0} },
+                    'Cooler': { pos: {x: 2.0, y: -2.4, z: 6.7}, rot: {x: 0, y: Math.PI/6, z: 0} },
+                    'CPU': { pos: {x: -2.0, y: -2.95, z: 6.7}, rot: {x: -Math.PI/2, y: 0, z: Math.PI/4} },
+                    'RAM': { pos: {x: -0.8, y: -2.8, z: 6.7}, rot: {x: -Math.PI/2, y: 0, z: Math.PI/6} },
+                    'Storage': { pos: {x: 0.5, y: -2.95, z: 6.7}, rot: {x: -Math.PI/2, y: 0, z: -Math.PI/8} }
+                }
+            }
         };
+        const layout = (window.innerWidth / window.innerHeight < 0.9) ? layouts.narrow : layouts.wide;
+        const startPositions = layout.parts;
 
         function init() {
             // Scene Setup
@@ -302,11 +312,12 @@
             scene.fog = new THREE.FogExp2(0x13131c, 0.02);
 
             // Camera Setup
-            camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
-            camera.position.set(0, 2, 12);
+            camera = new THREE.PerspectiveCamera(layout.fov, window.innerWidth / window.innerHeight, 0.1, 100);
+            camera.position.set(layout.home.pos.x, layout.home.pos.y, layout.home.pos.z);
 
             // Renderer Setup
             renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
             renderer.setSize(window.innerWidth, window.innerHeight);
             renderer.shadowMap.enabled = true;
             renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -318,8 +329,8 @@
             controls.dampingFactor = 0.05;
             controls.maxPolarAngle = Math.PI / 2 + 0.1; // Don't let camera go too far below desk
             controls.minDistance = 3;
-            controls.maxDistance = 25;
-            controls.target.set(2, -1, 0);
+            controls.maxDistance = 30;
+            controls.target.set(layout.home.target.x, layout.home.target.y, layout.home.target.z);
 
             // Lighting
             const ambientLight = new THREE.AmbientLight(0xffffff, 0.4);
@@ -359,34 +370,13 @@
                 pointerDownTime = Date.now();
                 pointerDownPos = {x: e.clientX, y: e.clientY};
                 
-                mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
-                mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
-                raycaster.setFromCamera(mouse, camera);
-                
-                // Only intersect interactable parts to prevent desk/monitor bounding boxes from blocking clicks
-                const interactables = Object.values(partMeshes);
-                const intersects = raycaster.intersectObjects(interactables, true);
-                
-                let clickedGroup = null;
-                
-                if (intersects.length > 0) {
-                    let object = intersects[0].object;
-                    while (object) {
-                        if (object.userData && object.userData.partId) {
-                            clickedGroup = object;
-                            break;
-                        }
-                        object = object.parent;
-                    }
-                }
+                const clickedGroup = pickPart(e.clientX, e.clientY);
                 
                 if (clickedGroup && clickedGroup.userData.partId !== 'Case') {
                     const partId = clickedGroup.userData.partId;
                     const target = targetPositions[partId];
                     // Check if already installed
-                    const isInstalled = Math.abs(clickedGroup.position.x - target.pos.x) < 0.1;
-                    
-                    if (!isInstalled) {
+                    if (!isInstalled(partId)) {
                         controls.enabled = false; // Immediately disable camera rotation
                         draggedGroup = clickedGroup;
                         
@@ -433,7 +423,7 @@
                 const timeDiff = Date.now() - pointerDownTime;
                 const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
                 
-                if (timeDiff < 300 && dist < 5 && !isDragging) {
+                if (e.target === renderer.domElement && timeDiff < 300 && dist < (isTouch ? 10 : 5) && !isDragging) {
                     // It was a pure click
                     onMouseClick(e);
                 } else if (isDragging && draggedGroup) {
@@ -479,152 +469,53 @@
 
             // Start UI
             updateUI();
-            initChat();
+            initFaq();
+            document.getElementById('controls-hint').innerText = isTouch
+                ? 'Drag to rotate • Pinch to zoom • Tap a part'
+                : 'Drag to rotate • Scroll to zoom • Click a part';
             
             // Start Loop
             animate();
         }
 
-        function initChat() {
-            const toggleBtn = document.getElementById('chat-toggle-btn');
-            const closeBtn = document.getElementById('close-chat-btn');
-            const chatWindow = document.getElementById('chat-window');
-            const chatForm = document.getElementById('chat-form');
-            const chatInput = document.getElementById('chat-input');
+        function initFaq() {
+            const overlay = document.getElementById('faq-overlay');
+            const list = document.getElementById('faq-list');
 
-            const toggleChat = () => {
-                isChatOpen = !isChatOpen;
-                if (isChatOpen) {
-                    chatWindow.classList.remove('hidden');
-                    chatWindow.classList.add('flex');
-                    // Small delay for CSS transition to apply
-                    setTimeout(() => {
-                        chatWindow.classList.remove('scale-95', 'opacity-0');
-                        chatWindow.classList.add('scale-100', 'opacity-100');
-                    }, 10);
-                    chatInput.focus();
-                } else {
-                    chatWindow.classList.remove('scale-100', 'opacity-100');
-                    chatWindow.classList.add('scale-95', 'opacity-0');
-                    setTimeout(() => {
-                        chatWindow.classList.add('hidden');
-                        chatWindow.classList.remove('flex');
-                    }, 300);
-                }
+            faqs.forEach((item, i) => {
+                const wrap = document.createElement('div');
+                wrap.className = 'bg-gray-800/70 rounded-lg overflow-hidden';
+                const btn = document.createElement('button');
+                btn.className = 'faq-q w-full text-left px-3 py-3 font-semibold text-white flex gap-2 items-start';
+                btn.setAttribute('aria-expanded', 'false');
+                btn.innerHTML = '<span class="faq-arrow text-blue-400">&#9656;</span><span></span>';
+                btn.lastChild.textContent = item.q;
+                const ans = document.createElement('p');
+                ans.className = 'px-3 pb-3 pl-8 text-gray-300 leading-relaxed hidden';
+                ans.textContent = item.a;
+                btn.addEventListener('click', () => {
+                    const open = btn.getAttribute('aria-expanded') === 'true';
+                    btn.setAttribute('aria-expanded', String(!open));
+                    ans.classList.toggle('hidden', open);
+                });
+                wrap.appendChild(btn);
+                wrap.appendChild(ans);
+                list.appendChild(wrap);
+            });
+
+            const show = (on) => {
+                overlay.classList.toggle('hidden', !on);
+                overlay.classList.toggle('flex', on);
             };
-
-            toggleBtn.addEventListener('click', toggleChat);
-            closeBtn.addEventListener('click', toggleChat);
-
-            chatForm.addEventListener('submit', async (e) => {
-                e.preventDefault();
-                const text = chatInput.value.trim();
-                if (!text) return;
-
-                appendMessage(text, 'user');
-                chatInput.value = '';
-                chatInput.disabled = true;
-                
-                const loadingId = appendLoading();
-                
-                try {
-                    const response = await fetchGeminiResponse(text);
-                    removeMessage(loadingId);
-                    appendMessage(response, 'bot');
-                } catch (error) {
-                    removeMessage(loadingId);
-                    appendMessage("Sorry, I encountered an error connecting to my neural network.", 'bot');
-                    console.error(error);
-                } finally {
-                    chatInput.disabled = false;
-                    chatInput.focus();
-                }
-            });
-        }
-
-        function appendMessage(text, sender) {
-            const container = document.getElementById('chat-messages');
-            const msgDiv = document.createElement('div');
-            
-            if (sender === 'user') {
-                msgDiv.className = 'bg-blue-600 p-3 rounded-lg rounded-tr-none self-end max-w-[85%] text-white shadow-md';
-            } else {
-                msgDiv.className = 'bg-gray-800/80 p-3 rounded-lg rounded-tl-none self-start max-w-[85%] text-gray-200 whitespace-pre-wrap leading-relaxed shadow-md';
-            }
-            msgDiv.innerText = text;
-            
-            container.appendChild(msgDiv);
-            container.scrollTop = container.scrollHeight;
-        }
-
-        function appendLoading() {
-            const container = document.getElementById('chat-messages');
-            const msgDiv = document.createElement('div');
-            const id = 'loading-' + Date.now();
-            msgDiv.id = id;
-            msgDiv.className = 'bg-gray-800/80 p-3 rounded-lg rounded-tl-none self-start flex gap-1.5 items-center h-10 shadow-md';
-            msgDiv.innerHTML = `
-                <div class="w-2 h-2 bg-gray-400 rounded-full typing-dot"></div>
-                <div class="w-2 h-2 bg-gray-400 rounded-full typing-dot"></div>
-                <div class="w-2 h-2 bg-gray-400 rounded-full typing-dot"></div>
-            `;
-            container.appendChild(msgDiv);
-            container.scrollTop = container.scrollHeight;
-            return id;
-        }
-
-        function removeMessage(id) {
-            const el = document.getElementById(id);
-            if (el) el.remove();
-        }
-
-        async function fetchGeminiResponse(userText) {
-            const apiKey = ""; 
-            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
-
-            // Prepare history for API formatting requirements
-            const apiHistory = chatHistory.map(msg => ({
-                role: msg.role === 'user' ? 'user' : 'model',
-                parts: [{ text: msg.content }]
-            }));
-            
-            // Add current message to the payload array
-            apiHistory.push({
-                role: 'user',
-                parts: [{ text: userText }]
-            });
-
-            const payload = {
-                contents: apiHistory,
-                systemInstruction: {
-                    parts: [{ text: systemPrompt }]
-                }
-            };
-
-            const response = await fetch(apiUrl, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
-            });
-
-            const result = await response.json();
-            
-            if (result.candidates && result.candidates.length > 0) {
-                const botText = result.candidates[0].content.parts[0].text;
-                
-                // Update local history
-                chatHistory.push({ role: 'user', content: userText });
-                chatHistory.push({ role: 'bot', content: botText });
-                
-                return botText;
-            } else {
-                throw new Error("Invalid response format");
-            }
+            document.getElementById('help-btn').addEventListener('click', () => show(true));
+            document.getElementById('close-faq-btn').addEventListener('click', () => show(false));
+            overlay.addEventListener('click', (e) => { if (e.target === overlay) show(false); });
+            document.addEventListener('keydown', (e) => { if (e.key === 'Escape') show(false); });
         }
 
         function createEnvironment() {
             // The Desk
-            const deskGeometry = new THREE.BoxGeometry(30, 0.5, 15);
+            const deskGeometry = new THREE.BoxGeometry(30, 0.5, 24);
             const deskMaterial = new THREE.MeshStandardMaterial({ 
                 color: 0x332211, 
                 roughness: 0.8,
@@ -862,33 +753,47 @@
             }
         }
 
+        // Find the part under the pointer. If nothing is hit exactly, pick the closest
+        // part that is still on the desk, so small parts are easy to tap on a phone.
+        function pickPart(clientX, clientY) {
+            mouse.x = (clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(clientY / window.innerHeight) * 2 + 1;
+            raycaster.setFromCamera(mouse, camera);
+
+            const intersects = raycaster.intersectObjects(Object.values(partMeshes), true);
+            let firstHit = null;
+            for (const hit of intersects) {
+                let object = hit.object;
+                while (object && !(object.userData && object.userData.partId)) object = object.parent;
+                if (!object) continue;
+                if (object.userData.partId !== 'Case') return object;
+                if (!firstHit) firstHit = object;
+            }
+
+            const tapRadius = isTouch ? 45 : 25;
+            let best = null, bestDist = tapRadius;
+            for (const id of Object.keys(startPositions)) {
+                if (isInstalled(id)) continue;
+                const p = partMeshes[id].position.clone().project(camera);
+                const sx = (p.x + 1) / 2 * window.innerWidth;
+                const sy = (1 - p.y) / 2 * window.innerHeight;
+                const d = Math.hypot(sx - clientX, sy - clientY);
+                if (d < bestDist) { bestDist = d; best = partMeshes[id]; }
+            }
+            return best || firstHit;
+        }
+
+        function isInstalled(partId) {
+            const target = targetPositions[partId];
+            const mesh = partMeshes[partId];
+            return !!(target && mesh) && mesh.position.distanceTo(new THREE.Vector3(target.pos.x, target.pos.y, target.pos.z)) < 0.1;
+        }
+
         function onMouseClick(event) {
             if(isAnimating) return; // Prevent clicking during animations
 
-            // Calculate mouse position in normalized device coordinates
-            mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
-            mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
-
-            // Raycast
-            raycaster.setFromCamera(mouse, camera);
-            
-            // Only raycast against part meshes to prevent invisible hitboxes from blocking
-            const interactables = Object.values(partMeshes);
-            const intersects = raycaster.intersectObjects(interactables, true);
-
-            let clickedPartId = null;
-
-            if (intersects.length > 0) {
-                // Find parent group with partId
-                let object = intersects[0].object;
-                while (object) {
-                    if (object.userData && object.userData.partId) {
-                        clickedPartId = object.userData.partId;
-                        break;
-                    }
-                    object = object.parent;
-                }
-            }
+            const picked = pickPart(event.clientX, event.clientY);
+            const clickedPartId = picked ? picked.userData.partId : null;
 
             if (clickedPartId) {
                 selectPart(clickedPartId);
@@ -931,19 +836,21 @@
             // Update UI
             document.getElementById('info-title').innerText = info.name;
             document.getElementById('info-desc').innerText = info.desc;
+            const more = document.getElementById('info-more');
+            more.innerText = info.more || '';
+            more.classList.add('hidden');
+            document.getElementById('info-scroll').scrollTop = 0;
             
-            const infoPanel = document.getElementById('info-panel');
-            infoPanel.classList.remove('translate-y-32', 'opacity-0');
+            showInfoPanel();
             
             const installBtn = document.getElementById('install-btn');
             const bootBtn = document.getElementById('boot-btn');
-            const aiLearnBtn = document.getElementById('ai-learn-btn');
+            const learnBtn = document.getElementById('learn-btn');
             
-            // Show AI learn button for all valid parts
-            aiLearnBtn.classList.remove('hidden');
-            aiLearnBtn.style.display = 'flex';
-            aiLearnBtn.disabled = false;
-            aiLearnBtn.innerHTML = `<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg> AI Deep Dive`;
+            // Show the Learn More button for every part
+            learnBtn.classList.remove('hidden');
+            learnBtn.classList.add('flex');
+            document.getElementById('learn-label').innerText = 'Learn More';
             
             if (partId === 'Case') {
                 installBtn.classList.add('hidden');
@@ -955,21 +862,17 @@
                 
                 if (partId === currentExpectedPart) {
                     installBtn.disabled = false;
-                    installBtn.innerText = 'Install Component';
+                    installBtn.innerText = layout === layouts.narrow ? 'Install' : 'Install Component';
                     installBtn.classList.add('pulse-btn');
                 } else {
                     // Check if already installed
-                    const target = targetPositions[partId];
-                    const mesh = partMeshes[partId];
-                    const isInstalled = Math.abs(mesh.position.x - target.pos.x) < 0.1;
-                    
-                    if(isInstalled) {
+                    if (isInstalled(partId)) {
                         installBtn.disabled = true;
                         installBtn.innerText = 'Already Installed';
                         installBtn.classList.remove('pulse-btn');
                     } else {
                         installBtn.disabled = true;
-                        installBtn.innerText = 'Not Yet...';
+                        installBtn.innerText = 'Not Yet';
                         installBtn.classList.remove('pulse-btn');
                     }
                 }
@@ -981,14 +884,25 @@
             }
         }
 
+        // The hidden panel must not catch taps meant for parts behind it
         function hideInfoPanel() {
             const infoPanel = document.getElementById('info-panel');
-            infoPanel.classList.add('translate-y-32', 'opacity-0');
+            infoPanel.classList.add('translate-y-32', 'opacity-0', 'pointer-events-none');
+            infoPanel.classList.remove('pointer-events-auto');
+        }
+        function showInfoPanel() {
+            const infoPanel = document.getElementById('info-panel');
+            infoPanel.classList.remove('translate-y-32', 'opacity-0', 'pointer-events-none');
+            infoPanel.classList.add('pointer-events-auto');
         }
 
         function updateUI() {
             const step = buildSteps[currentStepIndex];
-            document.getElementById('objective-text').innerText = step.prompt;
+            const objective = step.id === 'Done' ? step.prompt
+                : step.prompt + (isTouch ? ' Tap the glowing part, then press Install.' : ' Click the glowing part, then press Install (or drag it into the case).');
+            document.getElementById('objective-text').innerText = objective;
+            const installSteps = buildSteps.length - 1;
+            document.getElementById('step-count').innerText = step.id === 'Done' ? 'Done' : `Step ${currentStepIndex + 1} of ${installSteps}`;
             
             const progress = (currentStepIndex / (buildSteps.length - 1)) * 100;
             document.getElementById('progress-bar').style.width = `${progress}%`;
@@ -999,10 +913,11 @@
                 setTimeout(() => {
                     document.getElementById('info-title').innerText = "System Ready";
                     document.getElementById('info-desc').innerText = "All components are installed. It's time to provide power and boot up the system.";
-                    document.getElementById('info-panel').classList.remove('translate-y-32', 'opacity-0');
+                    document.getElementById('info-more').classList.add('hidden');
+                    showInfoPanel();
                     document.getElementById('install-btn').classList.add('hidden');
-                    document.getElementById('ai-learn-btn').classList.add('hidden');
-                    document.getElementById('ai-learn-btn').style.display = 'none';
+                    document.getElementById('learn-btn').classList.add('hidden');
+                    document.getElementById('learn-btn').classList.remove('flex');
                     document.getElementById('boot-btn').classList.remove('hidden');
                 }, 500);
             }
@@ -1014,25 +929,32 @@
             }
         });
 
-        document.getElementById('ai-learn-btn').addEventListener('click', async () => {
-            if(selectedPart) {
-                const btn = document.getElementById('ai-learn-btn');
-                const desc = document.getElementById('info-desc');
-                
-                btn.disabled = true;
-                btn.innerHTML = `<span class="w-4 h-4 rounded-full bg-white typing-dot"></span> <span class="ml-1">Thinking...</span>`;
-                
-                const partName = partsInfo[selectedPart].name;
-                const aiResponse = await fetchPartFact(partName);
-                
-                desc.style.opacity = 0;
-                setTimeout(() => {
-                    desc.innerHTML = `<strong class="text-purple-400">AI Insight:</strong> ${aiResponse}`;
-                    desc.style.opacity = 1;
-                    btn.innerHTML = `<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg> Explained`;
-                }, 300);
+        document.getElementById('learn-btn').addEventListener('click', () => {
+            const more = document.getElementById('info-more');
+            const showing = !more.classList.contains('hidden');
+            more.classList.toggle('hidden', showing);
+            document.getElementById('learn-label').innerText = showing ? 'Learn More' : 'Show Less';
+            if (!showing) {
+                const box = document.getElementById('info-scroll');
+                box.scrollTo({ top: more.offsetTop - box.offsetTop, behavior: 'smooth' });
             }
         });
+
+        document.getElementById('close-info-btn').addEventListener('click', () => {
+            hideInfoPanel();
+            selectedPart = null;
+            resetHighlight();
+        });
+
+        document.getElementById('reset-view-btn').addEventListener('click', () => {
+            if (isAnimating) return;
+            moveCamera(isBooted ? layout.boot : layout.home, 1);
+        });
+
+        function moveCamera(view, duration, ease = "power2.inOut") {
+            gsap.to(camera.position, { x: view.pos.x, y: view.pos.y, z: view.pos.z, duration: duration, ease: ease });
+            gsap.to(controls.target, { x: view.target.x, y: view.target.y, z: view.target.z, duration: duration, ease: ease });
+        }
 
         document.getElementById('boot-btn').addEventListener('click', () => {
             if(!isBooted) bootUpSystem();
@@ -1048,16 +970,7 @@
             const target = targetPositions[partId];
 
             // Animate camera to look at the case
-            gsap.to(controls.target, {
-                x: 0, y: 0, z: 0,
-                duration: 1,
-                ease: "power2.inOut"
-            });
-            gsap.to(camera.position, {
-                x: 2, y: 3, z: 8,
-                duration: 1.5,
-                ease: "power2.inOut"
-            });
+            moveCamera(layout.install, 1.2);
 
             // Complex Installation Animation (Lift -> Move -> Slot in)
             const tl = gsap.timeline({
@@ -1066,6 +979,7 @@
                     currentStepIndex++;
                     hideInfoPanel();
                     updateUI();
+                    if (buildSteps[currentStepIndex].id !== 'Done') moveCamera(layout.home, 1.2);
                 }
             });
 
@@ -1111,7 +1025,7 @@
             const target = targetPositions[partId];
 
             // Animate camera slightly to focus on the case
-            gsap.to(controls.target, { x: 0, y: 0, z: 0, duration: 1, ease: "power2.inOut" });
+            gsap.to(controls.target, { x: layout.install.target.x, y: layout.install.target.y, z: layout.install.target.z, duration: 1, ease: "power2.inOut" });
 
             // Snap into place directly from drag position
             gsap.to(mesh.position, {
@@ -1128,6 +1042,7 @@
                     currentStepIndex++;
                     hideInfoPanel();
                     updateUI();
+                    if (buildSteps[currentStepIndex].id !== 'Done') moveCamera(layout.home, 1.2);
                 }
             });
         }
@@ -1137,20 +1052,13 @@
             document.getElementById('boot-btn').classList.add('hidden');
             hideInfoPanel();
 
-            // Start AI Name Generation in the background
-            generateSystemName();
+            // Pick a name for the finished system
+            const pick = systemNames[Math.floor(Math.random() * systemNames.length)];
+            document.getElementById('system-name').innerText = pick.name;
+            document.getElementById('system-tagline').innerText = `"${pick.tagline}"`;
 
             // Camera sweep
-            gsap.to(camera.position, {
-                x: -5, y: 2, z: 7,
-                duration: 3,
-                ease: "power3.inOut"
-            });
-            gsap.to(controls.target, {
-                x: -2, y: 0, z: -1,
-                duration: 3,
-                ease: "power3.inOut"
-            });
+            moveCamera(layout.boot, 3, "power3.inOut");
 
             // Turn on Screen
             setTimeout(() => {
@@ -1159,7 +1067,7 @@
                 screenMaterial.color.setHex(0xffffff);
                 
                 // Show victory UI
-                document.getElementById('victory-screen').classList.remove('opacity-0', 'pointer-events-none');
+                document.getElementById('victory-screen').classList.remove('opacity-0', 'pointer-events-none', 'invisible');
                 document.getElementById('victory-screen').classList.add('opacity-100', 'pointer-events-auto');
             }, 1000);
         }
@@ -1167,10 +1075,35 @@
         let hue = 0;
         const clock = new THREE.Clock();
 
+        // Make the next part to install glow softly so people know what to tap
+        let pulsedPart = null;
+        function setPartGlow(partId, r, g, b) {
+            partMeshes[partId].traverse((child) => {
+                if (child.isMesh && !rgbElements.includes(child.material)) {
+                    child.material.emissive.setRGB(r, g, b);
+                }
+            });
+        }
+        function updatePulse(time) {
+            const expected = buildSteps[currentStepIndex].id;
+            const shouldPulse = !isBooted && !isAnimating && expected !== 'Done' && partMeshes[expected]
+                && selectedPart !== expected && draggedGroup !== partMeshes[expected] && !isInstalled(expected);
+            if (shouldPulse) {
+                if (pulsedPart && pulsedPart !== expected && pulsedPart !== selectedPart) setPartGlow(pulsedPart, 0, 0, 0);
+                const k = (Math.sin(time * 4) + 1) / 2 * 0.45;
+                setPartGlow(expected, 0.15 * k, 0.4 * k, 0.9 * k);
+                pulsedPart = expected;
+            } else if (pulsedPart) {
+                if (pulsedPart !== selectedPart) setPartGlow(pulsedPart, 0, 0, 0);
+                pulsedPart = null;
+            }
+        }
+
         function animate() {
             requestAnimationFrame(animate);
             
             const delta = clock.getDelta();
+            updatePulse(clock.elapsedTime);
 
             // Handle Boot animations
             if (isBooted) {
